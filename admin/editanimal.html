@@ -1,9 +1,6 @@
 <head>
   <title> Admin View </title>
   <link rel="stylesheet" href="/styles.css">
-  <!-- including the js functions we made to query the db -->
-  <script src="js/animalEditing.js"></script>
-  <script src="js/animalLoading.js"></script>
 </head>
 <body>
   <div class="nav">
@@ -45,8 +42,8 @@
             <div class="form-column">
               <label>In Foster:</label>
               <select id="infoster">
-                <option value="Yes">Yes</option>
-                <option value="No">No</option>
+                <option value="In Foster">In Foster</option>
+                <option value="Not in Foster">Not in Foster</option>
               </select>
 
               <label>Name:</label>
@@ -95,13 +92,16 @@
                 <option>Elderly</option>
               </select>
 
+              <label>Age:</label>
+              <input id="age" type="text">
+
               <label>Description:</label>
               <input id="description" type="text">
 
               <label>Fixed Status:</label>
               <select id="fixed">
-                <option>Fixed</option>
-                <option>Not Fixed</option>
+                <option value="Fixed">Fixed</option>
+                <option value="UnFixed">Not Fixed</option>
               </select>
             </div>
 
@@ -118,6 +118,12 @@
 
               <label>Personality:</label>
               <input id="personality" type="text">
+
+              <label>Breed:</label>
+              <input id="breed" type="text">
+
+              <label>Weight:</label>
+              <input id="weight" type="text">
 
               <label>Image URL:</label>
               <input id="image_url" type="text">
@@ -151,36 +157,38 @@
 
 <!--javascript making buttons actually click and functionality-->
 <script>
-const SUPABASE_URL = "https://pijsxjlqxeqanknogalx.supabase.co";
-const SUPABASE_ANON_KEY =
-  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBpanN4amxxeGVxYW5rbm9nYWx4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjE1MTQ3MjUsImV4cCI6MjA3NzA5MDcyNX0.-UTF0fw7eBQZFlFK5H9FPy6FCiAwDBjj3oAM-lXfyEg";
-const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-
 let allAnimals = [];
 let selectedAnimalId = null;
 
+// fields shared between the form and the API payload -
+// keeping this one list in sync in one place avoids the
+// activitylevel / activity_level mismatch the old version had
+const EDITABLE_FIELDS = [
+  "animal", "name", "agegroup", "gender", "infoster",
+  "intakedate", "activitylevel", "size", "age", "description",
+  "goodwith", "personality", "fixed", "breed", "weight", "image_url"
+];
+
 /* basic page load stuff*/
 document.addEventListener("DOMContentLoaded", function () {
-  loadAnimals();setUpSearch();setUpFormSubmit();setUpDeleteButtons();});
+  loadAnimals(); setUpSearch(); setUpFormSubmit(); setUpDeleteButtons();
+});
 
-/* load animals in he elft panel */
+/* load animals in the left panel */
 async function loadAnimals() {
   const listBox = document.getElementById("animal-list");
   listBox.innerHTML = "<p>Loading...</p>";
 
-  const { data, error } = await supabaseClient
-    .from("animals")
-    .select("id, name")
-    .order("id", { ascending: true });
-
-  if (error) {
+  try {
+    const response = await fetch("/view/animals");
+    if (!response.ok) throw new Error(`HTTP error! Status: ${response.status}`);
+    const responseData = await response.json();
+    allAnimals = responseData.data || [];
+    showAnimalList(allAnimals);
+  } catch (error) {
     console.error(error);
     listBox.innerHTML = "<p>Error loading animals</p>";
-    return;
   }
-
-  allAnimals = data || [];
-  showAnimalList(allAnimals);
 }
 
 /* show animals as clickable tiles */
@@ -207,29 +215,24 @@ function showAnimalList(dataToShow) {
   });
 }
 
-/*loasind 1 animals*/
+/* loading 1 animal */
 async function loadAnimalAndUpdateUI(id) {
   selectedAnimalId = id;
 
-  const { data, error } = await supabaseClient
-    .from("animals")
-    .select("*")
-    .eq("id", id)
-    .single();
+  try {
+    const response = await fetch(`/view/animal/${id}`);
+    if (!response.ok) throw new Error(`HTTP error! Status: ${response.status}`);
+    const data = await response.json();
 
-  if (error) {
+    renderPreviewCard(data);
+    fillFormFields(data);
+
+    const modalName = document.getElementById("modal-animal-name");
+    if (modalName) {
+      modalName.textContent = data.name || ("Animal " + data.id);
+    }
+  } catch (error) {
     console.error(error);
-    return;
-  }
-
-  renderPreviewCard(data);
-
-  fillFormFields(data);
-
-
-  const modalName = document.getElementById("modal-animal-name");
-  if (modalName) {
-    modalName.textContent = data.name || ("Animal " + data.id);
   }
 }
 
@@ -238,33 +241,46 @@ function renderPreviewCard(animal) {
   const container = document.getElementById("animal-detail-container");
   if (!container) return;
 
+  const default_img = "/animals/" + animal.animal + ".png";
   const imgSrc = animal.image_url && animal.image_url.trim()
-    ? animal.image_url
-    : "img/default.jpg"; // fallback image
+    ? "/animals/" + animal.image_url
+    : default_img;
 
   const name = animal.name || "Adoptable Animal";
 
   container.innerHTML = `
     <div class="animal-detail">
-      <img src="${imgSrc}" alt="${name}" class="detail-image">
+      <img id="edit-preview-img" src="${imgSrc}" alt="${name}" class="detail-image">
       <h2>${name}</h2>
       <p><strong>Type:</strong> ${animal.animal || ""}</p>
       <p><strong>Age:</strong> ${animal.age || animal.agegroup || ""}</p>
       <p><strong>Gender:</strong> ${animal.gender || ""}</p>
-      <p><strong>Activity Level:</strong> ${animal.activitylevel || animal.activity_level || ""}</p>
+      <p><strong>Activity Level:</strong> ${animal.activitylevel || ""}</p>
       <p><strong>Description:</strong> ${animal.description || ""}</p>
     </div>
   `;
+
+  const previewImg = document.getElementById("edit-preview-img");
+  if (previewImg) {
+    let attempts = 0;
+    previewImg.onerror = () => {
+      attempts++;
+      if (attempts === 1) {
+        previewImg.src = default_img;
+      } else {
+        previewImg.onerror = null;
+        previewImg.src =
+          "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E" +
+          "%3Crect width='100%25' height='100%25' fill='%23e0e0e0'/%3E" +
+          "%3Ctext x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' " +
+          "font-family='Arial' font-size='20' fill='%23888888'%3ENo Photo%3C/text%3E%3C/svg%3E";
+      }
+    };
+  }
 }
+
 function fillFormFields(animal) {
-const fields = [
-  "animal", "name", "agegroup", "gender", "infoster",
-  "intakedate", "activity_level", "size", "description",
-  "goodwith", "personality", "fixed", "image_url"
-];
-
-
-  fields.forEach((field) => {
+  EDITABLE_FIELDS.forEach((field) => {
     const input = document.getElementById(field);
     if (input) {
       input.value = animal[field] || "";
@@ -272,7 +288,7 @@ const fields = [
   });
 }
 
-/* search thru the supabase list of animals */
+/* search thru the animal list */
 function setUpSearch() {
   const searchInput = document.getElementById("search-input");
   searchInput.addEventListener("input", function () {
@@ -287,57 +303,51 @@ function setUpSearch() {
 }
 
 /* update the submit button*/
-/* update */
 function setUpFormSubmit() {
   const form = document.getElementById("editAnimalForm");
   if (!form) return;
 
   form.addEventListener("submit", async function (event) {
-    event.preventDefault(); 
+    event.preventDefault();
     if (!selectedAnimalId) {
       alert("Please click an animal from the left first.");
       return;
     }
-    const fields = [
-      "animal", "name", "agegroup", "gender", "infoster",
-      "intakedate", "activitylevel", "size", "description",
-      "goodwith", "personality", "fixed", "image_url"
-    ];
+
     const updates = {};
-fields.forEach((field) => {
-  const el = document.getElementById(field);
-  if (!el) return;
-  const value = el.value;
-  if (field === "intakedate") {
-    updates[field] = value === "" ? null : value;
-  } else {
-    updates[field] = value;
-  }
-});
+    EDITABLE_FIELDS.forEach((field) => {
+      const el = document.getElementById(field);
+      if (!el) return;
+      const value = el.value;
+      updates[field] = field === "intakedate" && value === "" ? null : value;
+    });
 
     console.log("Updating ID:", selectedAnimalId, "with data:", updates);
-    const { data, error } = await supabaseClient
-      .from("animals")
-      .update(updates)
-      .eq("id", selectedAnimalId)
-      .select();
-    if (error) {
-      console.error("Supabase update error:", error);
-      alert("Error updating animal: " + error.message);
-      return;
+
+    try {
+      const response = await fetch(`/animals/${selectedAnimalId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(updates)
+      });
+
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}));
+        alert("Error updating animal: " + (result.message || "Unknown error"));
+        return;
+      }
+
+      alert("Animal updated!");
+      await loadAnimals();
+      await loadAnimalAndUpdateUI(selectedAnimalId);
+    } catch (error) {
+      console.error(error);
+      alert("Error: Could not reach the server.");
     }
-    if (!data || data.length === 0) {
-      // no row matched that id
-      alert("No animal was updated. Check that the animal ID exists and matches your database.");
-      return;
-    }
-    alert("Animal updated!");
-    await loadAnimals();
-    await loadAnimalAndUpdateUI(selectedAnimalId);
   });
 }
 
-/*delete popup like we made in the figma (like with the red d button) */
+/*delete popup */
 function setUpDeleteButtons() {
   const confirmBtn = document.getElementById("confirm-delete");
   if (confirmBtn) {
@@ -346,6 +356,10 @@ function setUpDeleteButtons() {
 }
 
 function showModal() {
+  if (!selectedAnimalId) {
+    alert("Please click an animal from the left first.");
+    return;
+  }
   document.getElementById("delete-modal").style.display = "flex";
 }
 window.showModal = showModal;
@@ -361,26 +375,29 @@ async function deleteAnimal() {
     return;
   }
 
-  const { error } = await supabaseClient
-    .from("animals")
-    .delete()
-    .eq("id", selectedAnimalId);
+  try {
+    const response = await fetch(`/animals/${selectedAnimalId}`, {
+      method: "DELETE"
+    });
 
-  if (error) {
+    if (!response.ok && response.status !== 204) {
+      alert("Error deleting animal.");
+      return;
+    }
+
+    alert("Animal deleted.");
+    hideModal();
+    selectedAnimalId = null;
+    document.getElementById("editAnimalForm").reset();
+    document.getElementById("animal-detail-container").innerHTML = "";
+    loadAnimals();
+  } catch (error) {
     console.error(error);
-    alert("Error deleting animal.");
-    return;
+    alert("Error: Could not reach the server.");
   }
-
-  alert("Animal deleted.");
-  hideModal();
-  selectedAnimalId = null;
-  document.getElementById("editAnimalForm").reset();
-  document.getElementById("animal-detail-container").innerHTML = "";
-  loadAnimals();
 }
 
-/* switching between basic infor tab and additonal info */
+/* switching between basic info and additional info tabs */
 function showTab(tabId, button) {
   document.querySelectorAll(".tab-content")
     .forEach((tab) => tab.classList.remove("active"));
@@ -394,7 +411,4 @@ function showTab(tabId, button) {
 window.showTab = showTab;
 </script>
 
-
 </body>
-
-</html>
