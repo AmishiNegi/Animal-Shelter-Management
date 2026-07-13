@@ -1,153 +1,105 @@
-const { createClient } = require('@supabase/supabase-js');
-const dotenv = require('dotenv');
-dotenv.config();
+const supabase = require('./database.js');
+const bcrypt = require('bcrypt');
 
-const SUPABASE_URL = process.env.SUPABASE_URL;
-const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY;
-const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+// ----- READ -----
 
+async function getAllAnimals() {
+  const { data, error } = await supabase
+    .from('animals')
+    .select('*')
+    .order('id', { ascending: true });
 
-//admin add new animal to db
-async function insertAnimal(animalData) {
-    //automatically make them adoptable
-    animalData['adoptable'] = true;
-
-    const { data, error } = await supabase
-        .from('animals')
-        .insert([animalData])
-        .select(); 
-
-    if (error) {
-        console.error("Supabase Insert Error:", error);
-        throw error;
-    }
-    return data;
+  if (error) throw error;
+  return data;
 }
 
+async function getAdoptableAnimals() {
+  const { data, error } = await supabase
+    .from('animals')
+    .select('*')
+    .eq('adoptable', true)
+    .order('id', { ascending: true });
 
-//permanently remove animal from db
+  if (error) throw error;
+  return data;
+}
+
+async function getAnimalById(id) {
+  const { data, error } = await supabase
+    .from('animals')
+    .select('*')
+    .eq('id', id)
+    .single();
+
+  if (error) {
+    if (error.code === 'PGRST116') return null;
+    throw error;
+  }
+  return data;
+}
+
+// ----- WRITE -----
+
+async function createAnimal(animalData) {
+  const { data, error } = await supabase
+    .from('animals')
+    .insert([animalData])
+    .select();
+
+  if (error) throw error;
+  return data[0];
+}
+
+async function updateAnimal(id, updates) {
+  const { data, error } = await supabase
+    .from('animals')
+    .update(updates)
+    .eq('id', id)
+    .select();
+
+  if (error) throw error;
+  return data[0] || null;
+}
+
 async function deleteAnimal(id) {
-    const { _, error } = await supabase
-        .from('animals')
-        .delete()
-        .eq('id', id); 
-
-    if (error) {
-        console.error("Supabase Delete Error:", error);
-        throw error;
-    }
+  const { error } = await supabase.from('animals').delete().eq('id', id);
+  if (error) throw error;
+  return true;
 }
 
-
-//hide animal from display, keep in db & for admin access
-async function adoptAnimal(id) {
-    const { data, error } = await supabase
-        .from('animals')
-        .update({adoptable: false})
-        .select()
-        .eq('id', id);
-
-    if (error) {
-        console.error("Supabase Update Error:", error);
-        throw error;
-    }
-    return data
+async function archiveAnimal(id) {
+  return updateAnimal(id, { adoptable: false });
 }
 
-//show animal on display that was previously removed
-async function bringbackAnimal(id) {
-    const { data, error } = await supabase
-        .from('animals')
-        .update({adoptable: true})
-        .eq('id', id)
-        .select(); 
-
-    if (error) {
-        console.error("Supabase Update Error:", error);
-        throw error;
-    }
-    return data
+async function restoreAnimal(id) {
+  return updateAnimal(id, { adoptable: true });
 }
 
-//update animal
-async function editAnimal(newData, id) {
-    const { data, error } = await supabase
-        .from('animals')
-        .update(newData)
-        .select()
-        .eq('id', id); 
+// ----- AUTH -----
 
-    if (error) {
-        console.error("Supabase Update Error:", error);
-        throw error;
-    }
-    return data;
+async function validateAdminLogin(username, password) {
+  const { data, error } = await supabase
+    .from('admin_users')
+    .select('*')
+    .eq('username', username)
+    .single();
+
+  if (error || !data) return null;
+
+  const match = await bcrypt.compare(password, data.password_hash);
+  if (!match) return null;
+
+  return { id: data.id, username: data.username };
 }
-
-
-async function getAnimal(id) {
-    const { data, error } = await supabase
-        .from('animals')
-        .select()
-        .eq('id', id)
-        .single(); 
-
-    if (error && (error.code != 'PGRST116')) {
-        console.error("Supabase Select Error:", error);
-        throw error;
-    }
-    return data;
-}
-
-
-//get all animals, take filters into account
-async function getAnimals(filters = {}) {
-    let query = supabase.from('animals').select('*').order('id', {ascending: true});
-
-    if (Object.keys(filters).length > 0) {
-        query = query.match(filters); 
-    }
-
-    const { data, error } = await query;
-
-    if (error) {
-        console.error("Supabase Select Error:", error);
-        throw error;
-    }
-
-    return data;
-}
-
-
-
-//get username & password for logging in
-async function getUser(username) {
-    const { data, error } = await supabase
-        .from('admin')
-        .select()
-        .eq('username', username)
-        .single(); 
-
-    if (error && (error.code != 'PGRST116')) {
-        console.error("Supabase Select Error:", error);
-        throw error;
-    }
-    return data;
-}
-
-
 
 module.exports = {
-    insertAnimal,
-    deleteAnimal,
-
-    adoptAnimal,
-    bringbackAnimal,
-
-    editAnimal,
-
-    getAnimal,
-    getAnimals,
-
-    getUser
+  getAllAnimals,
+  getAdoptableAnimals,
+  getAnimalById,
+  createAnimal,
+  updateAnimal,
+  deleteAnimal,
+  archiveAnimal,
+  restoreAnimal,
+  validateAdminLogin,
 };
