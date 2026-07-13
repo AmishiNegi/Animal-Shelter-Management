@@ -1,4 +1,4 @@
-import { getImageSrc, labeledRow } from "./utils.js";
+import { getImageSrc, labeledRow, attachImageFallback } from "./utils.js";
 
 //detail functions
 
@@ -45,13 +45,9 @@ async function displayAnimalDetails(id) {
     const img = document.createElement("img");
 
     const default_img = animal.animal + ".png";
-    const filename = animal.image_url ?? default_img;
 
-    img.src = "/animal/" + filename;
-
-    img.onerror = () => {
-      img.src = "/animal/" + default_img;
-    };
+    img.src = animal.image_url ? "/animals/" + animal.image_url : "/animals/" + default_img;
+    attachImageFallback(img, "/animals/" + default_img);
 
 
     container.innerHTML = `
