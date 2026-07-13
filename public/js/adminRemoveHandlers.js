@@ -1,5 +1,6 @@
 import { loadAnimalsFromAPI } from './adminHandlers.js';
 import { loadAnimal } from "./animalDetail.js";
+import { attachImageFallback } from "./utils.js";
 
 
 let selectedAnimalId = null;
@@ -31,6 +32,7 @@ export async function adoptAnimal(id) {
             hideModal();
             return true;
         } else {
+            const result = await response.json().catch(() => ({}));
             console.error("Server update error:", result.message || "Unknown error");
             alert('Error modifying animal.');
             
@@ -130,15 +132,15 @@ export async function loadPreview(id) {
     `;
   }
 
-  const default_img = "/animal/" + animal.animal + ".png";
+  const default_img = "/animals/" + animal.animal + ".png";
   const imgSrc = animal.image_url && animal.image_url.trim()
-    ? animal.image_url
+    ? "/animals/" + animal.image_url
     : default_img;
 
 
   container.innerHTML = `
     <div class="animal-detail">
-      <img src="${imgSrc}" alt=${animal.name ||  "No Name"} class="detail-image">
+      <img id="preview-img" src="${imgSrc}" alt=${animal.name ||  "No Name"} class="detail-image">
       <h3>${animal.name || "No Name"}</h3>
       <p><strong>Type:</strong> ${animal.animal || ""}</p>
       <p><strong>Age:</strong> ${animal.age || animal.agegroup || ""}</p>
@@ -147,6 +149,9 @@ export async function loadPreview(id) {
       <p><strong>Description:</strong> ${animal.description || ""}</p>
     </div>
   `;
+
+  const previewImg = document.getElementById("preview-img");
+  if (previewImg) attachImageFallback(previewImg, default_img);
 }
 
 
