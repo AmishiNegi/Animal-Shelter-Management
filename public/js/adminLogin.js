@@ -1,45 +1,39 @@
-
-//login User
 document.addEventListener('DOMContentLoaded', () => {
-    try {
-        //making sure that we don't try to getelementbyid until after the user clicks submit
-        const form = document.getElementById('logInForm');
-        form.addEventListener('submit', async function(e) {
-            e.preventDefault();
-            const username = document.getElementById('username').value;
-            const password = document.getElementById('password').value;
+    const form = document.getElementById('logInForm');
+    if (!form) {
+        console.error('logInForm not found on the page');
+        return;
+    }
 
-            //pass the username & pass to the server as res
-            const res =  await fetch('/admin/login', {
-                method: 'Post',
-                headers: {'Content-Type' : 'application/json'},
+    form.addEventListener('submit', async function (e) {
+        e.preventDefault();
+
+        const username = document.getElementById('username').value;
+        const password = document.getElementById('password').value;
+
+        try {
+            const res = await fetch('/admin/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ username, password })
             });
 
-
-
-
             if (res.status === 200) {
-                // login success → redirect to admin page
                 window.location.href = '/admin/home';
-            } else if (res.status === 400 ) {
-                alert('Did not recieve credentials');
-            } else if (res.status === 404 || res.status === 401 ) {
-                alert('Incorrect Credentials');
+            } else if (res.status === 400) {
+                alert('Did not receive credentials');
+            } else if (res.status === 401 || res.status === 404) {
+                alert('Incorrect credentials');
             } else if (res.status === 500) {
-                alert('Database Error');
+                alert('Database error');
             } else {
-                alert('Server error');
+                alert(`Server error (status ${res.status})`);
             }
-                
-        });
-    
-    } catch (err) {
-
-        console.error(err);
-        // alert('Request failed');
-    }
-
-
-});           
-
+        } catch (err) {
+            // This is the branch that was silently disappearing before -
+            // network errors, the server being down, etc. now actually show up.
+            console.error('Login request failed:', err);
+            alert('Could not reach the server. Is it running?');
+        }
+    });
+});
