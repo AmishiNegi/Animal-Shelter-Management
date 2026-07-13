@@ -1,75 +1,75 @@
 const express = require('express');
-const router = express.Router(); 
+const router = express.Router();
+const {
+  createAnimal,
+  updateAnimal,
+  deleteAnimal,
+  archiveAnimal,
+  restoreAnimal,
+} = require('./dataOperations.js');
+const { requireAuth } = require('./auth.js');
 
-const { insertAnimal,
-    deleteAnimal,
-    adoptAnimal,
-    bringbackAnimal,
-    editAnimal } = require('./dataOperations.js');
-
-const { requireAdmin } = require('./requireAdmin.js');
-
-
-//create a new animal
-router.post('/', async (req, res) => {
-    try {
-        const newAnimalData = req.body;
-        const data = await insertAnimal(newAnimalData);
-
-        res.status(201).json({ success: true, data: data });
-    } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to insert animal.', error: error.message });
-    }
+// POST /animals
+// Used by adminAddHandlers.js
+router.post('/', requireAuth, async (req, res) => {
+  try {
+    const newAnimal = await createAnimal(req.body);
+    res.status(201).json({ data: newAnimal });
+  } catch (err) {
+    console.error('Error creating animal:', err);
+    res.status(500).json({ message: 'Error creating animal' });
+  }
 });
 
-//permanantely delete an animal
-router.delete('/:id', async (req, res) => {
-    try {
-        const id = req.params.id;
-        await deleteAnimal(id); 
-
-        res.status(204).send(); 
-    } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to delete animal.', error: error.message });
-    }
+// PATCH /animals/:id
+// General field update - used by the rewritten editanimal.html
+router.patch('/:id', requireAuth, async (req, res) => {
+  try {
+    const updated = await updateAnimal(req.params.id, req.body);
+    if (!updated) return res.status(404).json({ message: 'Animal not found' });
+    res.json({ data: updated });
+  } catch (err) {
+    console.error('Error updating animal:', err);
+    res.status(500).json({ message: 'Error updating animal' });
+  }
 });
 
-//adopt (hide from main page) animal
-router.patch('/:id/adopt', async (req, res) => {
-    try {
-        const id = req.params.id;
-        const data = await adoptAnimal(id);
-
-        res.status(200).json({ success: true, message: 'Animal marked as adopted.', data: data });
-    } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to update adoption status.', error: error.message });
-    }
+// PATCH /animals/:id/adopt
+// Marks an animal as no longer publicly adoptable (archive) - used by adminRemoveHandlers.js
+router.patch('/:id/adopt', requireAuth, async (req, res) => {
+  try {
+    const updated = await archiveAnimal(req.params.id);
+    if (!updated) return res.status(404).json({ message: 'Animal not found' });
+    res.json({ data: updated });
+  } catch (err) {
+    console.error('Error archiving animal:', err);
+    res.status(500).json({ message: 'Error archiving animal' });
+  }
 });
 
-//bring back (show on main page) animal
-router.patch('/:id/bringback', async (req, res) => {
-    try {
-        const id = req.params.id;
-        const data = await bringbackAnimal(id);
-        res.status(200).json({ success: true, message: 'Animal marked as adoptable again.', data: data });
-    } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to update adoption status.', error: error.message });
-    }
+// PATCH /animals/:id/bringback
+// Restores an animal to the public listing - used by adminBringbackHandlers.js
+router.patch('/:id/bringback', requireAuth, async (req, res) => {
+  try {
+    const updated = await restoreAnimal(req.params.id);
+    if (!updated) return res.status(404).json({ message: 'Animal not found' });
+    res.json({ data: updated });
+  } catch (err) {
+    console.error('Error restoring animal:', err);
+    res.status(500).json({ message: 'Error restoring animal' });
+  }
 });
 
-//edit / update an animal
-router.put('/:id',async (req, res) => {
-    try {
-        const id = req.params.id;
-        const newData = req.body;
-
-        const data = await editAnimal(id, newData); 
-        res.status(200).json({ success: true, message: 'Animal updated successfully.', data: data });
-    } catch (error) {
-        res.status(500).json({ success: false, message: 'Failed to edit animal.', error: error.message });
-    }
+// DELETE /animals/:id
+// Permanent delete - used by adminBringbackHandlers.js (recoveranimal.html)
+router.delete('/:id', requireAuth, async (req, res) => {
+  try {
+    await deleteAnimal(req.params.id);
+    res.status(204).send();
+  } catch (err) {
+    console.error('Error deleting animal:', err);
+    res.status(500).json({ message: 'Error deleting animal' });
+  }
 });
-
-
 
 module.exports = router;
