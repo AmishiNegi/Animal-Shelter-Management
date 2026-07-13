@@ -1,44 +1,24 @@
 const express = require('express');
-const router = express.Router();
 const path = require('path');
+const router = express.Router();
+const { requireAuth } = require('./auth.js');
 
+// admin/ lives outside of public/, so express.static never exposes it -
+// these are the only doors into that folder, and every one of them requires login.
+const adminDir = path.join(__dirname, '..', 'admin');
 
-
-//helper function for htnml pages
-const serveHtml = (filename, req, res) => {
-    res.sendFile(path.join(__dirname, '..', 'public', filename));
+const adminPages = {
+  '/admin/home': 'admin.html',
+  '/admin/add': 'addanimal.html',
+  '/admin/edit': 'editanimal.html',
+  '/admin/remove': 'removeanimal.html',
+  '/admin/recover': 'recoveranimal.html',
 };
 
-const serveAdminHtml = (filename, req, res) => {
-    res.sendFile(path.join(__dirname, '..', 'admin', filename));
-};
-
-
-//PUBLIC ROUTES
-router.post('/', (req, res) => serveHtml('index.html', req, res));
-router.get('/adopt', (req, res) => serveHtml('adopt.html', req, res));
-router.get('/adopt/detail', (req, res) => serveHtml('animaldetail.html', req, res));
-router.get('/foster', (req, res) => serveHtml('foster.html', req, res));
-
-
-router.get('/admin', (req, res) => serveHtml('login.html', req, res));
-
-//ADMIN ROUTES
-const requireAdmin = (req, res, next) => {
-    if (req.session && req.session.isAdmin) {
-        return next();
-    }
-    
-    return res.redirect('/admin');
-};
-
-
-router.get('/admin/home', (req, res) => serveAdminHtml('admin.html', req, res));
-router.get('/admin/add', (req, res) => serveAdminHtml('addanimal.html', req, res));
-router.get('/admin/remove', (req, res) => serveAdminHtml('removeanimal.html', req, res));
-router.get('/admin/recover', (req, res) => serveAdminHtml('recoveranimal.html', req, res));
-router.get('/admin/edit', (req, res) => serveAdminHtml('editanimal.html', req, res));
-
-
+Object.entries(adminPages).forEach(([route, file]) => {
+  router.get(route, requireAuth, (req, res) => {
+    res.sendFile(path.join(adminDir, file));
+  });
+});
 
 module.exports = router;
