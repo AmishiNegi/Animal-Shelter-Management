@@ -1,4 +1,6 @@
 //LOADING
+import { attachImageFallback, NO_PHOTO_PLACEHOLDER } from './utils.js';
+
 function buildDetailHref(id) {
     return "animaldetail.html?id=" + encodeURIComponent(String(id));
 }  
@@ -68,13 +70,9 @@ async function renderAnimalTiles(filtered) {
     const img = document.createElement("img");
 
     const default_img = animal.animal + ".png";
-    const filename = animal.image_url ?? default_img;
 
-    img.src = "/animal/" + filename;
-
-    img.onerror = () => {
-      img.src = "/animal/" + default_img;
-    };
+    img.src = animal.image_url ? "/animals/" + animal.image_url : "/animals/" + default_img;
+    attachImageFallback(img, "/animals/" + default_img);
 
     const h3 = document.createElement("h3");
     h3.textContent = animal.name || "Adoptable Animal";
@@ -155,10 +153,8 @@ function getFilters() {
 
 //attaches to filter dropwdowns
 export function attachFilterListeners() {
-  ["Animal", "Age", "Activity-Level", "Gender"].forEach((id) => {
+  ["Animal", "Age", "ActivityLevel", "Gender"].forEach((id) => {
     const el = document.getElementById(id);
     if (el) el.addEventListener("change", () => loadAndFilterAnimals());
   });
 }
-
-
